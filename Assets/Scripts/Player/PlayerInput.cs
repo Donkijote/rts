@@ -1,4 +1,5 @@
 using System;
+using Units;
 using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,13 +10,17 @@ namespace Player
     {
         [SerializeField] private Rigidbody cameraTarget;
         [SerializeField] private CinemachineCamera cinemachineCamera;
+        [SerializeField] private Camera camera;
         [SerializeField] private CameraConfig cameraConfig;
+        [SerializeField] private LayerMask selectableUnitsLayers;
+        [SerializeField] private LayerMask floorLayers;
 
         private CinemachineFollow _cinemachineFollow;
         private float _zoomStartTime;
         private float _rotationStartTime;
         private float _maxRotationAmount;
         private Vector3 _startingFollowOffset;
+        private ISelectable _selectedUnit;
         
         private void Awake()
         {
@@ -33,6 +38,43 @@ namespace Player
             HandlePanning();
             HandleZooming();
             HandleRotation();
+            HandleLeftClick();
+            HandleRightClick();
+        }
+
+        private void HandleRightClick()
+        {
+            if(_selectedUnit == null || _selectedUnit is not IMoveable moveable) return;
+            
+            var ray = camera.ScreenPointToRay(Mouse.current.position.ReadValue());
+
+            if (Mouse.current.rightButton.wasReleasedThisFrame &&
+                Physics.Raycast(ray, out var hit, float.MaxValue, floorLayers))
+            {
+                moveable.Move(hit.point);
+            }
+            
+        }
+
+        private void HandleLeftClick()
+        {
+            if(!camera) return;
+            
+            var ray = camera.ScreenPointToRay(Mouse.current.position.ReadValue());
+
+            if (!Mouse.current.leftButton.wasReleasedThisFrame) return;
+            
+            if (_selectedUnit != null)
+            {
+                _selectedUnit.Deselect();
+                _selectedUnit = null;
+            }
+
+            if (!Physics.Raycast(ray, out var hit, float.MaxValue, selectableUnitsLayers)
+                || !hit.collider.TryGetComponent<ISelectable>(out var selectable)) return;
+            
+            selectable.Select();
+            _selectedUnit = selectable;
         }
 
         private void HandleRotation()
