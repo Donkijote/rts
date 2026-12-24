@@ -1,4 +1,6 @@
 using System;
+using EventBus;
+using Events;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.Rendering.Universal;
@@ -22,6 +24,8 @@ namespace Units
             {
                 decalProjector.gameObject.SetActive(true);
             }
+            
+            Bus<UnitSelectedEvent>.Publish(new UnitSelectedEvent(this));
         }
 
         public void Deselect()
@@ -30,6 +34,8 @@ namespace Units
             {
                 decalProjector.gameObject.SetActive(false);
             }
+            
+            Bus<UnitDeselectedEvent>.Publish(new UnitDeselectedEvent(this));
         }
 
         public void Move(Vector3 direction)

@@ -1,4 +1,6 @@
 using System;
+using EventBus;
+using Events;
 using Units;
 using Unity.Cinemachine;
 using UnityEngine;
@@ -14,6 +16,7 @@ namespace Player
         [SerializeField] private CameraConfig cameraConfig;
         [SerializeField] private LayerMask selectableUnitsLayers;
         [SerializeField] private LayerMask floorLayers;
+        [SerializeField] private RectTransform selectionBox;
 
         private CinemachineFollow _cinemachineFollow;
         private float _zoomStartTime;
@@ -21,6 +24,7 @@ namespace Player
         private float _maxRotationAmount;
         private Vector3 _startingFollowOffset;
         private ISelectable _selectedUnit;
+        private Vector2 _startingMousePosition;
         
         private void Awake()
         {
@@ -31,6 +35,25 @@ namespace Player
 
             _startingFollowOffset = _cinemachineFollow.FollowOffset;
             _maxRotationAmount = Mathf.Abs(_cinemachineFollow.FollowOffset.y);
+
+            Bus<UnitSelectedEvent>.OnEvent += HandleUnitSelected;
+            Bus<UnitDeselectedEvent>.OnEvent += HandleUnitDeselected;
+        }
+
+        private void OnDestroy()
+        {
+            Bus<UnitSelectedEvent>.OnEvent -= HandleUnitSelected;
+            Bus<UnitDeselectedEvent>.OnEvent -= HandleUnitDeselected;
+        }
+
+        private void HandleUnitSelected(UnitSelectedEvent unitSelectedEvent)
+        {
+            _selectedUnit = unitSelectedEvent.Unit;
+        }
+        
+        private void HandleUnitDeselected(UnitDeselectedEvent unitSelectedEvent)
+        {
+            _selectedUnit = null;
         }
 
         private void Update()
@@ -40,6 +63,37 @@ namespace Player
             HandleRotation();
             HandleLeftClick();
             HandleRightClick();
+            HandleDragSelect();
+        }
+
+        private void HandleDragSelect()
+        {
+            if(!selectionBox) return;
+            
+            if (Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                selectionBox.gameObject.SetActive(true);
+                _startingMousePosition =  Mouse.current.position.ReadValue();
+                
+            } else if (Mouse.current.leftButton.isPressed && !Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                ResizeSelectionBox();
+
+            }else if (Mouse.current.leftButton.wasReleasedThisFrame)
+            {
+                selectionBox.gameObject.SetActive(false);
+            }
+        }
+
+        private void ResizeSelectionBox()
+        {
+            var mousePosition = Mouse.current.position.ReadValue();
+                
+            var width = mousePosition.x - _startingMousePosition.x;
+            var height = mousePosition.y - _startingMousePosition.y;
+                
+            selectionBox.anchoredPosition = _startingMousePosition + new Vector2(width / 2, height / 2);
+            selectionBox.sizeDelta = new Vector2(Mathf.Abs(width), Mathf.Abs(height));
         }
 
         private void HandleRightClick()
@@ -67,14 +121,12 @@ namespace Player
             if (_selectedUnit != null)
             {
                 _selectedUnit.Deselect();
-                _selectedUnit = null;
             }
 
             if (!Physics.Raycast(ray, out var hit, float.MaxValue, selectableUnitsLayers)
                 || !hit.collider.TryGetComponent<ISelectable>(out var selectable)) return;
             
             selectable.Select();
-            _selectedUnit = selectable;
         }
 
         private void HandleRotation()
